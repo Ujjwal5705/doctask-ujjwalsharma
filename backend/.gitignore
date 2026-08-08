@@ -4,3 +4,4 @@ __pycache__/
 .env
 data/watched_inbox/*
 !data/watched_inbox/.gitkeep
+.DS_Store

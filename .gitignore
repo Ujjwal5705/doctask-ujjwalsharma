@@ -1,0 +1,8 @@
+.DS_Store
+**/.DS_Store
+data/sample_docs/_uploaded/
+data/watched_inbox/*
+!data/watched_inbox/.gitkeep
+node_modules/
+frontend/dist/
+frontend/.env

@@ -11,6 +11,8 @@ from app.services.watcher import start_watcher
 from app.services.run_trigger import trigger_run_for_new_file
 from watchdog.observers.api import BaseObserver
 
+from fastapi.middleware.cors import CORSMiddleware
+
 _observer: BaseObserver | None = None
 
 
@@ -26,6 +28,12 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Vendor Contract Register Agent", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 app.include_router(upload_router, prefix="/api")
 app.include_router(runs_router, prefix="/api")
 app.include_router(deliverable_router, prefix="/api")

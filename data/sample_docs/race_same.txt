@@ -1,0 +1,8 @@
+INVOICE
+
+Vendor: Stark Compute Services Inc.
+Invoice #: INV-2026-4003
+
+Payment Terms: Net 30 days from receipt.
+Amount Due: $6,750.00 USD
+Note: identical-file race test

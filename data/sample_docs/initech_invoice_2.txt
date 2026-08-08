@@ -1,0 +1,7 @@
+INVOICE
+
+Vendor: Initech Solutions LLC
+Invoice #: INV-2026-2002
+
+Payment Terms: Net 90 days from receipt.
+Amount Due: $5,200.00 USD

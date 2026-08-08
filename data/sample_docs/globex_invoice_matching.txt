@@ -1,0 +1,7 @@
+INVOICE
+
+Vendor: Globex Data Systems Inc.
+Invoice #: INV-2026-1001
+
+Payment Terms: Net 30 days from receipt.
+Amount Due: $12,000.00 USD

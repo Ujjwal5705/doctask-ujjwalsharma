@@ -123,6 +123,7 @@ That's the backend running. To also run the review console:
 ```bash
 cd frontend
 npm install
+cp .env.example .env
 npm run dev
 ```
 

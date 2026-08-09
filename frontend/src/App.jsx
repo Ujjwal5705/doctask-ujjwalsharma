@@ -3,7 +3,7 @@ import * as api from "./api";
 import "./App.css";
 
 function StageTimeline({ events }) {
-  if (!events.length) return null;
+  if (!events || !events.length) return null;
   return (
     <div className="timeline">
       <h3>Run stages</h3>
@@ -60,8 +60,23 @@ export default function App() {
   const [uploadFile, setUploadFile] = useState(null);
   const [status, setStatus] = useState("");
 
+  // FIXED: Added data extraction to ensure vendors is always an array
   const refreshVendors = useCallback(async () => {
-    setVendors(await api.listVendors());
+    try {
+      const response = await api.listVendors();
+      if (Array.isArray(response)) {
+        setVendors(response);
+      } else if (response && Array.isArray(response.vendors)) {
+        setVendors(response.vendors);
+      } else if (response && Array.isArray(response.data)) {
+        setVendors(response.data);
+      } else {
+        setVendors([]); // Fallback to prevent crashes
+      }
+    } catch (error) {
+      console.error("Failed to load vendors:", error);
+      setVendors([]);
+    }
   }, []);
 
   useEffect(() => { refreshVendors(); }, [refreshVendors]);
@@ -78,20 +93,38 @@ export default function App() {
   const loadRun = async (id) => {
     if (!id) return;
     setRunId(id);
-    setPendingItems(await api.listPendingReviews(id));
-    setEvents(await api.getRunEvents(id));
-    setCost(await api.getRunCost(id));
+    
+    // Wrapped in try/catches to prevent similar array crashes if these APIs fail
+    try {
+      const items = await api.listPendingReviews(id);
+      setPendingItems(Array.isArray(items) ? items : (items?.data || []));
+    } catch { setPendingItems([]); }
+
+    try {
+      const runEvents = await api.getRunEvents(id);
+      setEvents(Array.isArray(runEvents) ? runEvents : (runEvents?.data || []));
+    } catch { setEvents([]); }
+
+    try {
+      setCost(await api.getRunCost(id));
+    } catch { setCost(null); }
   };
 
-const handleUpload = async () => {
+  // Kept your updated handleUpload function
+  const handleUpload = async () => {
     if (!uploadFile) return;
     setStatus("Uploading and processing...");
-    const result = await api.uploadDocument(uploadFile);
-    setStatus(`Processed: ${result.filename} (${result.doc_type}) — ${result.route_decision}`);
-    await refreshVendors();
-    if (result.run_id) {
-      setRunId(result.run_id);
-      await loadRun(result.run_id);
+    try {
+      const result = await api.uploadDocument(uploadFile);
+      setStatus(`Processed: ${result.filename} (${result.doc_type}) — ${result.route_decision}`);
+      await refreshVendors();
+      if (result.run_id) {
+        setRunId(result.run_id);
+        await loadRun(result.run_id);
+      }
+    } catch (error) {
+      setStatus("Upload failed. Check console for details.");
+      console.error(error);
     }
   };
 
@@ -123,29 +156,31 @@ const handleUpload = async () => {
 
       <section>
         <h2>Pending review items ({pendingItems.length})</h2>
-        {pendingItems.map(item => (
+        {/* Added array check safety fallback */}
+        {Array.isArray(pendingItems) && pendingItems.map(item => (
           <ReviewItem key={item.id} item={item} onDecide={handleDecide} />
         ))}
-        {pendingItems.length === 0 && <p>Nothing pending.</p>}
+        {Array.isArray(pendingItems) && pendingItems.length === 0 && <p>Nothing pending.</p>}
       </section>
 
       <section>
         <h2>Vendors</h2>
         <ul className="vendor-list">
-          {vendors.map(v => (
+          {/* Added array check safety fallback */}
+          {Array.isArray(vendors) && vendors.map(v => (
             <li key={v.id}>
               <button onClick={() => loadRegister(v.id)}>{v.name}</button>
             </li>
           ))}
         </ul>
 
-        {register && (
+        {register && register.content && (
           <div className="register">
             <h3>{register.content.vendor_name} — v{register.version}</h3>
-            <p className="hash">hash: {register.content_hash.slice(0, 16)}...</p>
+            <p className="hash">hash: {register.content_hash?.slice(0, 16)}...</p>
             <h4>Terms</h4>
             <pre>{JSON.stringify(register.content.terms, null, 2)}</pre>
-            {register.content.unresolved_conflicts.length > 0 && (
+            {register.content.unresolved_conflicts && register.content.unresolved_conflicts.length > 0 && (
               <>
                 <h4 className="warning">Unresolved conflicts</h4>
                 <ul>

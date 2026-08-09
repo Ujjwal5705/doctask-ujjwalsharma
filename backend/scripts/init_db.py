@@ -1,3 +1,8 @@
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 import asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -6,7 +11,6 @@ from app.models.db import Base
 
 
 async def init():
-    # asyncpg-based engine for enabling the extension + creating tables
     async_url = settings.database_url.replace(
         "postgresql+psycopg", "postgresql+asyncpg"
     )

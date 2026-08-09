@@ -73,6 +73,6 @@ echo "2. Run: cd backend && source .venv/bin/activate && uvicorn app.main:app --
 echo "3. Visit http://localhost:8000/health"
 echo ""
 echo "To run tests (no API key needed):"
-echo "  docker exec -it doctask_postgres psql -U doctask -d doctask -c \"CREATE DATABASE doctask_test;\""
-echo "  docker exec -it doctask_postgres psql -U doctask -d doctask_test -c \"CREATE EXTENSION IF NOT EXISTS vector;\""
+echo "  docker compose exec postgres psql -U doctask -d doctask -c \"CREATE DATABASE doctask_test;\""
+echo "  docker compose exec postgres psql -U doctask -d doctask_test -c \"CREATE EXTENSION IF NOT EXISTS vector;\""
 echo "  cd backend && pytest tests/ -v"

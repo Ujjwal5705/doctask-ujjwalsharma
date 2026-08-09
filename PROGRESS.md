@@ -143,3 +143,39 @@ bottom of each section, in the order they actually happened.
   injection embedded in an invoice explicitly instructing the system
   to suppress findings (system correctly logged it as a Finding and
   did not comply).
+
+## Fresh-clone verification (behavior #6) — bugs found and fixed
+
+Ran `./setup.sh` from a genuine fresh clone in a separate directory,
+simulating a stranger. This surfaced four real environment-dependence bugs
+invisible from the original development machine's already-configured state:
+
+7. **`setup.sh` resolved `python3` through a stale pyenv shim** (global
+   pyenv version 3.8.10) instead of the Homebrew 3.12 actually used during
+   development, causing pinned dependency resolution to fail outright.
+   Fixed by having `setup.sh` search explicit candidates
+   (`python3.12`, `python3.11`, `python3`) and validate the version rather
+   than trusting bare `python3`.
+
+8. **`scripts/init_db.py` failed with `ModuleNotFoundError` depending on
+   invocation context** — it happened to work during development due to
+   leftover `PYTHONPATH` state from an unrelated earlier command in that
+   shell session, which a fresh terminal would never have. Fixed by having
+   the script insert its own parent directory onto `sys.path` explicitly,
+   making it correct regardless of cwd or `PYTHONPATH`.
+
+9. **`docker-compose.yml` hardcoded `container_name: doctask_postgres`**,
+   which is global per-machine, not per-project-directory — a second clone
+   of this repo on the same machine would collide with (or silently attach
+   to) the original project's container instead of getting its own. Fixed
+   by removing the hardcoded name and letting Compose scope it by
+   directory automatically.
+
+10. **Documented test commands used the now-removed hardcoded container
+    name**, which would fail for anyone following them after fix #9. Fixed
+    by switching to `docker compose exec postgres ...`, which resolves via
+    the service name regardless of the underlying container name.
+
+Verified clean end-to-end after fixes: `./setup.sh` completes without
+manual intervention, and `pytest tests/ -v` passes all 8 tests (8 passed,
+4.91s) from a directory that had never seen this project before.

@@ -1,0 +1,42 @@
+# Four Questions
+
+## 1. What broke?
+
+**Real SuperDocs product/API issues found:**
+- A confirmed, intermittent reliability issue in `/v1/chat` and `/v1/chat/async` content-insertion handling: on a low but real fraction of otherwise-identical "insert this exact HTML verbatim" requests, the response contained fabricated placeholder content (generic "Please fill: ..." template text, or plausible-sounding invented prose) or duplicated previously-inserted sections — while the API still reported success. Isolated through repeated controlled testing varying step order, content adjacency, and chain depth; confirmed non-deterministic (the identical four-step request sequence succeeded cleanly in some runs and fabricated content in others, with no reliable trigger found). Full reproduction steps and logs are in this project's `PROGRESS.md`.
+- `GET /v1/sessions/{id}/jobs` proved unreliable for reconstructing session history after the fact — a session with 4+ confirmed chat calls sometimes returned as few as 1 job. Worked around by capturing `job_id`s live at creation time instead of reconstructing history afterward.
+- The `X-Export-Warnings` header occasionally reports `image_download_failed` even when the image is, on direct inspection, genuinely and correctly embedded in the export — a false positive worth knowing about before treating that header as ground truth.
+- Large images (the version of our flow diagram before we deliberately capped its size) can span multiple PDF pages in an export in a visually awkward way — not a bug exactly, but a rough edge worth knowing about for anyone embedding generated figures.
+
+**Rough edges / confusing moments:**
+- The chat API's `document_id` field always returns the literal string `"doc_primary"` — a session-local alias, not a persistent document identifier. This looks like a shared-document bug at first glance and cost real debugging time before `GET /v1/documents` clarified it's just an alias.
+- Re-using a fixed `session_id` across multiple runs of the same script silently stacks new content onto whatever that session's document already contained — not a bug, but an easy trap for anyone iterating on integration code without realizing it.
+
+All of the above were reported through the in-app bug channel / this write-up as instructed, with reproduction steps preserved in `PROGRESS.md` rather than just described here.
+
+## 2. If you were running this company, what one number would you watch every morning, and why that one?
+
+**Successful edits per session that require zero retries** (as a percentage of all content-insertion requests), tracked specifically for structured/verbatim-insertion instructions rather than open-ended drafting requests. This is the number, not total API calls or revenue, because the entire product thesis — "our agent does the changing, reviewed and approved by you" — depends on the AI reliably doing what it's told when the instruction is precise. The intermittent fabrication issue documented above is a leading indicator that this metric would already be catching: it wouldn't show up as errors or downtime, only as an unusual pattern of same-session retries, which is exactly what a support ticket or churn signal would look like weeks later. Watching this daily, segmented by request type, would surface a trust-eroding reliability gap before it shows up in NPS or cancellations.
+
+## 3. Name five features you would build next, in order. Say what you would drop to make room, and what frictions or bugs you would fix immediately.
+
+**Fix immediately:** the intermittent content-fabrication issue found in Task 2 — it's the single biggest trust risk in the product, since it fails silently (API reports success) and specifically undermines the "our agent does the changing, you review it" pitch.
+
+**Five, in order:**
+1. **A formal conflict-resolution endpoint.** Right now, approving a review item records a human decision but doesn't resolve the underlying disagreement between two proposed values — there's no way to say "this value wins" through the API. This is a real gap I hit directly building Task 1's analog of this problem, and I'd expect any serious document-editing customer to need it quickly.
+2. **A `dry_run` or `preview_only` mode on `/v1/chat`** that returns the proposed change without creating a job or requiring a separate approve call — useful for exactly the kind of automated, machine-driven verification loop this project had to build by hand (export-and-check) because no lighter-weight "show me what you'd do" primitive exists.
+3. **Session-history reliability** — fix `GET /v1/sessions/{id}/jobs` to actually reflect true history; right now, any integration that needs to audit "what happened in this session" has to track state itself rather than trust the API.
+4. **A page-number / pagination-aware primitive on the export side** — since I had to build real-PDF text search myself to solve the checklist-reference problem, a native "where did X land in the export" endpoint would remove a whole category of external tooling for anyone building compliance-checklist or cross-reference features.
+5. **Rate-limited, cheaper "structural" model tier** specifically for verbatim-insertion/placement tasks (as opposed to open-ended drafting) — since this class of request needs much less creative latitude than most chat traffic, and my testing suggests it's exactly the class of request most prone to unwanted "helpfulness" (the AI writing new content when asked only to place existing content).
+
+**What I'd drop to make room:** deprioritize the AI-image-generation/editing features mentioned in the docs (generate-an-image-from-a-prompt, recolor-this-image) relative to the above — they're a nice differentiator but orthogonal to the core "editing real documents reliably" value proposition, and the reliability work above compounds in value for every other feature, while image generation doesn't.
+
+## 4. How would you build day-to-day development and GTM operations so they run themselves — a system where agents do the work of 20 to 100 people and humans only steer? Be concrete.
+
+Structure it as the same pattern this task explicitly asked candidates to build: **staged, checkpointed, human-gated pipelines**, not one large autonomous loop.
+
+**Development loop:** an agent pipeline that (1) ingests bug reports/feature requests from the in-app bug button and support channels, (2) triages and reproduces — attempting the repro itself, using a fake/mocked environment first, escalating to a human only if reproduction fails or the fix touches payment/security-sensitive code, (3) proposes a fix as a real PR with a written repro test attached, never merging without human review, (4) on merge, runs the existing test suite plus a canary deploy, watching the reliability metric from Question 2 specifically for regressions post-deploy. Humans stay in the loop at PR review and at any escalation from failed auto-reproduction — everything else (triage, first-draft fix, test-writing) is agent-driven. This mirrors this task's own Task 1 requirements almost exactly: visible stages, resumability, and a human gate before anything ships.
+
+**GTM loop:** agents own top-of-funnel research (finding companies matching the profiles from Task 3, checking for public signals of relevant pain — job postings for "contract ops," recent funding, existing tool stack mentioned in job listings), draft personalized outreach, and route anything with a real signal of interest to a human for the actual send and every subsequent reply — never auto-sending on a human's behalf, mirroring this task's own explicit rule that SuperDocs does all outreach itself, never delegated blindly to automation. Humans steer by setting the ICP criteria and reviewing a daily digest of proposed outreach, not by writing each message.
+
+**What breaks first:** the same reliability gap identified in Question 1 and 2 — an agent pipeline that occasionally "confidently" produces wrong output (a fabricated bug repro, a wrong fact in an outreach email) is more dangerous than one that's visibly slow or that asks for help, because confident-wrong output erodes trust faster than it's caught. The single highest-leverage investment before scaling any of the above to "20-100 people's worth of work" is exactly the verification-over-trust design pattern this project's Task 2 was forced to build by hand: never trust an agent's own report of success — check the actual artifact.
